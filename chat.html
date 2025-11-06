@@ -180,12 +180,161 @@
             margin-top: 50px;
             font-size: 18px;
         }
+
+        .message.assistant {
+            align-self: flex-start;
+            background: #f0f0f0;
+            color: #333;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.assistant .message-time {
+            text-align: left;
+        }
+
+        .loading {
+            display: flex;
+            gap: 5px;
+            padding: 12px 18px;
+        }
+
+        .loading-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #999;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+
+        .loading-dot:nth-child(1) {
+            animation-delay: -0.32s;
+        }
+
+        .loading-dot:nth-child(2) {
+            animation-delay: -0.16s;
+        }
+
+        @keyframes bounce {
+            0%, 80%, 100% {
+                transform: scale(0);
+            }
+            40% {
+                transform: scale(1);
+            }
+        }
+
+        .api-key-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .api-key-modal.hidden {
+            display: none;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            max-width: 500px;
+            width: 90%;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .modal-header {
+            font-size: 22px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .modal-description {
+            color: #666;
+            margin-bottom: 20px;
+            line-height: 1.5;
+        }
+
+        .modal-input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            margin-bottom: 20px;
+            font-family: monospace;
+        }
+
+        .modal-button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .modal-button:hover {
+            opacity: 0.9;
+        }
+
+        .settings-button {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(255, 255, 255, 0.3);
+            border: none;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .settings-button:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        .send-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
     </style>
 </head>
 <body>
+    <!-- API Key 입력 모달 -->
+    <div class="api-key-modal" id="apiKeyModal">
+        <div class="modal-content">
+            <div class="modal-header">Claude API Key 설정</div>
+            <div class="modal-description">
+                Claude API를 사용하기 위해 API 키를 입력해주세요.<br>
+                API 키는 브라우저에만 저장되며 서버로 전송되지 않습니다.<br>
+                <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a>에서 API 키를 발급받을 수 있습니다.
+            </div>
+            <input
+                type="password"
+                class="modal-input"
+                id="apiKeyInput"
+                placeholder="sk-ant-..."
+            >
+            <button class="modal-button" id="saveApiKeyButton">저장하고 시작하기</button>
+        </div>
+    </div>
+
     <div class="container">
         <!-- 미소녀 캐릭터 섹션 -->
         <div class="character-section">
+            <button class="settings-button" id="settingsButton">⚙️ API 설정</button>
             <div class="character-image">
                 <svg viewBox="0 0 200 350" xmlns="http://www.w3.org/2000/svg">
                     <!-- 귀여운 미소녀 일러스트 (간단한 SVG) -->
@@ -267,6 +416,44 @@
         const chatMessages = document.getElementById('chatMessages');
         const chatInput = document.getElementById('chatInput');
         const sendButton = document.getElementById('sendButton');
+        const apiKeyModal = document.getElementById('apiKeyModal');
+        const apiKeyInput = document.getElementById('apiKeyInput');
+        const saveApiKeyButton = document.getElementById('saveApiKeyButton');
+        const settingsButton = document.getElementById('settingsButton');
+
+        let apiKey = '';
+        let conversationHistory = [];
+        let isProcessing = false;
+
+        // API 키 로드
+        function loadApiKey() {
+            const savedKey = localStorage.getItem('claude_api_key');
+            if (savedKey) {
+                apiKey = savedKey;
+                apiKeyModal.classList.add('hidden');
+            } else {
+                apiKeyModal.classList.remove('hidden');
+            }
+        }
+
+        // API 키 저장
+        saveApiKeyButton.addEventListener('click', function() {
+            const key = apiKeyInput.value.trim();
+            if (key) {
+                apiKey = key;
+                localStorage.setItem('claude_api_key', key);
+                apiKeyModal.classList.add('hidden');
+                chatInput.focus();
+            } else {
+                alert('API 키를 입력해주세요.');
+            }
+        });
+
+        // 설정 버튼
+        settingsButton.addEventListener('click', function() {
+            apiKeyInput.value = '';
+            apiKeyModal.classList.remove('hidden');
+        });
 
         function formatTime() {
             const now = new Date();
@@ -275,13 +462,7 @@
             return `${hours}:${minutes}`;
         }
 
-        function sendMessage() {
-            const messageText = chatInput.value.trim();
-
-            if (messageText === '') {
-                return;
-            }
-
+        function addMessage(text, isUser = true) {
             // 빈 상태 메시지 제거
             const emptyState = chatMessages.querySelector('.empty-state');
             if (emptyState) {
@@ -290,10 +471,10 @@
 
             // 메시지 요소 생성
             const messageDiv = document.createElement('div');
-            messageDiv.className = 'message user';
+            messageDiv.className = `message ${isUser ? 'user' : 'assistant'}`;
 
             const messageContent = document.createElement('div');
-            messageContent.textContent = messageText;
+            messageContent.textContent = text;
 
             const messageTime = document.createElement('div');
             messageTime.className = 'message-time';
@@ -303,11 +484,131 @@
             messageDiv.appendChild(messageTime);
             chatMessages.appendChild(messageDiv);
 
+            // 스크롤을 맨 아래로
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function showLoading() {
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = 'message assistant loading';
+            loadingDiv.id = 'loading-indicator';
+
+            for (let i = 0; i < 3; i++) {
+                const dot = document.createElement('div');
+                dot.className = 'loading-dot';
+                loadingDiv.appendChild(dot);
+            }
+
+            chatMessages.appendChild(loadingDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function hideLoading() {
+            const loadingIndicator = document.getElementById('loading-indicator');
+            if (loadingIndicator) {
+                loadingIndicator.remove();
+            }
+        }
+
+        async function callClaudeAPI(userMessage) {
+            if (!apiKey) {
+                alert('API 키를 먼저 설정해주세요.');
+                apiKeyModal.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                // 대화 기록에 사용자 메시지 추가
+                conversationHistory.push({
+                    role: 'user',
+                    content: userMessage
+                });
+
+                const response = await fetch('https://api.anthropic.com/v1/messages', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'x-api-key': apiKey,
+                        'anthropic-version': '2023-06-01'
+                    },
+                    body: JSON.stringify({
+                        model: 'claude-3-5-sonnet-20241022',
+                        max_tokens: 1024,
+                        system: '당신은 귀엽고 친절한 미소녀 AI 어시스턴트입니다. 사용자와 대화할 때 친근하고 밝은 톤으로 이야기하며, 도움이 되는 답변을 제공합니다. 이모지를 적절히 사용하여 친근한 분위기를 만들어주세요.',
+                        messages: conversationHistory
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error?.message || 'API 호출 실패');
+                }
+
+                const data = await response.json();
+                const assistantMessage = data.content[0].text;
+
+                // 대화 기록에 어시스턴트 응답 추가
+                conversationHistory.push({
+                    role: 'assistant',
+                    content: assistantMessage
+                });
+
+                return assistantMessage;
+
+            } catch (error) {
+                console.error('Error:', error);
+                throw error;
+            }
+        }
+
+        async function sendMessage() {
+            if (isProcessing) return;
+
+            const messageText = chatInput.value.trim();
+
+            if (messageText === '') {
+                return;
+            }
+
+            if (!apiKey) {
+                alert('API 키를 먼저 설정해주세요.');
+                apiKeyModal.classList.remove('hidden');
+                return;
+            }
+
+            isProcessing = true;
+            sendButton.disabled = true;
+            chatInput.disabled = true;
+
+            // 사용자 메시지 표시
+            addMessage(messageText, true);
+
             // 입력창 초기화
             chatInput.value = '';
 
-            // 스크롤을 맨 아래로
-            chatMessages.scrollTop = chatMessages.scrollHeight;
+            // 로딩 표시
+            showLoading();
+
+            try {
+                // Claude API 호출
+                const response = await callClaudeAPI(messageText);
+
+                // 로딩 제거
+                hideLoading();
+
+                // 어시스턴트 응답 표시
+                addMessage(response, false);
+
+            } catch (error) {
+                hideLoading();
+                addMessage('죄송해요, 오류가 발생했어요. 😢 API 키를 확인하거나 잠시 후 다시 시도해주세요.', false);
+                console.error('Error:', error);
+            } finally {
+                isProcessing = false;
+                sendButton.disabled = false;
+                chatInput.disabled = false;
+                chatInput.focus();
+            }
         }
 
         // 전송 버튼 클릭 이벤트
@@ -315,13 +616,14 @@
 
         // Enter 키 이벤트
         chatInput.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
                 sendMessage();
             }
         });
 
-        // 입력창에 포커스
-        chatInput.focus();
+        // 초기화
+        loadApiKey();
     </script>
 </body>
 </html>
