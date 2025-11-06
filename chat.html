@@ -309,24 +309,122 @@
             opacity: 0.5;
             cursor: not-allowed;
         }
+
+        .api-selector {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+
+        .api-option {
+            flex: 1;
+        }
+
+        .api-option input[type="radio"] {
+            display: none;
+        }
+
+        .api-option label {
+            display: block;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+
+        .api-option input[type="radio"]:checked + label {
+            border-color: #667eea;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .api-option label:hover {
+            border-color: #667eea;
+        }
+
+        .api-key-group {
+            display: none;
+            margin-bottom: 20px;
+        }
+
+        .api-key-group.active {
+            display: block;
+        }
+
+        .api-key-label {
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 8px;
+        }
+
+        .current-api-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 12px;
+            font-size: 12px;
+            margin-left: 10px;
+        }
     </style>
 </head>
 <body>
     <!-- API Key 입력 모달 -->
     <div class="api-key-modal" id="apiKeyModal">
         <div class="modal-content">
-            <div class="modal-header">Claude API Key 설정</div>
+            <div class="modal-header">AI API 설정</div>
             <div class="modal-description">
-                Claude API를 사용하기 위해 API 키를 입력해주세요.<br>
-                API 키는 브라우저에만 저장되며 서버로 전송되지 않습니다.<br>
-                <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a>에서 API 키를 발급받을 수 있습니다.
+                사용할 AI API를 선택하고 API 키를 입력해주세요.<br>
+                API 키는 브라우저에만 저장되며 서버로 전송되지 않습니다.
             </div>
-            <input
-                type="password"
-                class="modal-input"
-                id="apiKeyInput"
-                placeholder="sk-ant-..."
-            >
+
+            <!-- API 선택 -->
+            <div class="api-selector">
+                <div class="api-option">
+                    <input type="radio" id="claudeRadio" name="apiType" value="claude" checked>
+                    <label for="claudeRadio">Claude AI</label>
+                </div>
+                <div class="api-option">
+                    <input type="radio" id="geminiRadio" name="apiType" value="gemini">
+                    <label for="geminiRadio">Gemini AI</label>
+                </div>
+            </div>
+
+            <!-- Claude API Key -->
+            <div class="api-key-group active" id="claudeKeyGroup">
+                <div class="api-key-label">Claude API Key</div>
+                <div class="modal-description" style="margin-bottom: 10px; font-size: 13px;">
+                    <a href="https://console.anthropic.com/" target="_blank">Anthropic Console</a>에서 발급받을 수 있습니다.
+                </div>
+                <input
+                    type="password"
+                    class="modal-input"
+                    id="claudeKeyInput"
+                    placeholder="sk-ant-..."
+                    style="margin-bottom: 0;"
+                >
+            </div>
+
+            <!-- Gemini API Key -->
+            <div class="api-key-group" id="geminiKeyGroup">
+                <div class="api-key-label">Gemini API Key</div>
+                <div class="modal-description" style="margin-bottom: 10px; font-size: 13px;">
+                    <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>에서 발급받을 수 있습니다.
+                </div>
+                <input
+                    type="password"
+                    class="modal-input"
+                    id="geminiKeyInput"
+                    placeholder="AIza..."
+                    style="margin-bottom: 0;"
+                >
+            </div>
+
             <button class="modal-button" id="saveApiKeyButton">저장하고 시작하기</button>
         </div>
     </div>
@@ -394,7 +492,7 @@
         <!-- 채팅 섹션 -->
         <div class="chat-section">
             <div class="chat-header">
-                💬 채팅방
+                💬 채팅방<span class="current-api-badge" id="currentApiBadge">Claude AI</span>
             </div>
             <div class="chat-messages" id="chatMessages">
                 <div class="empty-state">메시지를 입력해보세요!</div>
@@ -417,41 +515,107 @@
         const chatInput = document.getElementById('chatInput');
         const sendButton = document.getElementById('sendButton');
         const apiKeyModal = document.getElementById('apiKeyModal');
-        const apiKeyInput = document.getElementById('apiKeyInput');
+        const claudeKeyInput = document.getElementById('claudeKeyInput');
+        const geminiKeyInput = document.getElementById('geminiKeyInput');
         const saveApiKeyButton = document.getElementById('saveApiKeyButton');
         const settingsButton = document.getElementById('settingsButton');
+        const claudeRadio = document.getElementById('claudeRadio');
+        const geminiRadio = document.getElementById('geminiRadio');
+        const claudeKeyGroup = document.getElementById('claudeKeyGroup');
+        const geminiKeyGroup = document.getElementById('geminiKeyGroup');
+        const currentApiBadge = document.getElementById('currentApiBadge');
 
-        let apiKey = '';
+        let claudeApiKey = '';
+        let geminiApiKey = '';
+        let currentAPI = 'claude';
         let conversationHistory = [];
+        let geminiHistory = [];
         let isProcessing = false;
+
+        // API 선택 라디오 버튼 이벤트
+        claudeRadio.addEventListener('change', function() {
+            if (this.checked) {
+                claudeKeyGroup.classList.add('active');
+                geminiKeyGroup.classList.remove('active');
+            }
+        });
+
+        geminiRadio.addEventListener('change', function() {
+            if (this.checked) {
+                geminiKeyGroup.classList.add('active');
+                claudeKeyGroup.classList.remove('active');
+            }
+        });
 
         // API 키 로드
         function loadApiKey() {
-            const savedKey = localStorage.getItem('claude_api_key');
-            if (savedKey) {
-                apiKey = savedKey;
-                apiKeyModal.classList.add('hidden');
+            const savedClaudeKey = localStorage.getItem('claude_api_key');
+            const savedGeminiKey = localStorage.getItem('gemini_api_key');
+            const savedAPI = localStorage.getItem('current_api') || 'claude';
+
+            if (savedClaudeKey) claudeApiKey = savedClaudeKey;
+            if (savedGeminiKey) geminiApiKey = savedGeminiKey;
+
+            currentAPI = savedAPI;
+
+            // 저장된 API에 따라 라디오 버튼 설정
+            if (currentAPI === 'gemini') {
+                geminiRadio.checked = true;
+                geminiKeyGroup.classList.add('active');
+                claudeKeyGroup.classList.remove('active');
+                currentApiBadge.textContent = 'Gemini AI';
             } else {
+                claudeRadio.checked = true;
+                claudeKeyGroup.classList.add('active');
+                geminiKeyGroup.classList.remove('active');
+                currentApiBadge.textContent = 'Claude AI';
+            }
+
+            // 해당 API의 키가 없으면 모달 표시
+            if ((currentAPI === 'claude' && !claudeApiKey) || (currentAPI === 'gemini' && !geminiApiKey)) {
                 apiKeyModal.classList.remove('hidden');
+            } else {
+                apiKeyModal.classList.add('hidden');
             }
         }
 
         // API 키 저장
         saveApiKeyButton.addEventListener('click', function() {
-            const key = apiKeyInput.value.trim();
-            if (key) {
-                apiKey = key;
-                localStorage.setItem('claude_api_key', key);
-                apiKeyModal.classList.add('hidden');
-                chatInput.focus();
-            } else {
-                alert('API 키를 입력해주세요.');
+            const selectedAPI = document.querySelector('input[name="apiType"]:checked').value;
+
+            if (selectedAPI === 'claude') {
+                const key = claudeKeyInput.value.trim();
+                if (key) {
+                    claudeApiKey = key;
+                    localStorage.setItem('claude_api_key', key);
+                    localStorage.setItem('current_api', 'claude');
+                    currentAPI = 'claude';
+                    currentApiBadge.textContent = 'Claude AI';
+                    apiKeyModal.classList.add('hidden');
+                    chatInput.focus();
+                } else {
+                    alert('Claude API 키를 입력해주세요.');
+                }
+            } else if (selectedAPI === 'gemini') {
+                const key = geminiKeyInput.value.trim();
+                if (key) {
+                    geminiApiKey = key;
+                    localStorage.setItem('gemini_api_key', key);
+                    localStorage.setItem('current_api', 'gemini');
+                    currentAPI = 'gemini';
+                    currentApiBadge.textContent = 'Gemini AI';
+                    apiKeyModal.classList.add('hidden');
+                    chatInput.focus();
+                } else {
+                    alert('Gemini API 키를 입력해주세요.');
+                }
             }
         });
 
         // 설정 버튼
         settingsButton.addEventListener('click', function() {
-            apiKeyInput.value = '';
+            claudeKeyInput.value = '';
+            geminiKeyInput.value = '';
             apiKeyModal.classList.remove('hidden');
         });
 
@@ -511,8 +675,8 @@
         }
 
         async function callClaudeAPI(userMessage) {
-            if (!apiKey) {
-                alert('API 키를 먼저 설정해주세요.');
+            if (!claudeApiKey) {
+                alert('Claude API 키를 먼저 설정해주세요.');
                 apiKeyModal.classList.remove('hidden');
                 return;
             }
@@ -528,7 +692,7 @@
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'x-api-key': apiKey,
+                        'x-api-key': claudeApiKey,
                         'anthropic-version': '2023-06-01'
                     },
                     body: JSON.stringify({
@@ -561,6 +725,67 @@
             }
         }
 
+        async function callGeminiAPI(userMessage) {
+            if (!geminiApiKey) {
+                alert('Gemini API 키를 먼저 설정해주세요.');
+                apiKeyModal.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                // Gemini 대화 기록 형식으로 추가
+                geminiHistory.push({
+                    role: 'user',
+                    parts: [{ text: userMessage }]
+                });
+
+                // 시스템 프롬프트를 첫 메시지로 추가 (첫 대화인 경우)
+                const systemPrompt = '당신은 귀엽고 친절한 미소녀 AI 어시스턴트입니다. 사용자와 대화할 때 친근하고 밝은 톤으로 이야기하며, 도움이 되는 답변을 제공합니다. 이모지를 적절히 사용하여 친근한 분위기를 만들어주세요.';
+
+                const contents = geminiHistory.length === 1
+                    ? [
+                        { role: 'user', parts: [{ text: systemPrompt + '\n\n' + userMessage }] }
+                    ]
+                    : geminiHistory;
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${geminiApiKey}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        contents: contents,
+                        generationConfig: {
+                            temperature: 0.9,
+                            topK: 1,
+                            topP: 1,
+                            maxOutputTokens: 2048,
+                        }
+                    })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error?.message || 'API 호출 실패');
+                }
+
+                const data = await response.json();
+                const assistantMessage = data.candidates[0].content.parts[0].text;
+
+                // Gemini 대화 기록에 어시스턴트 응답 추가
+                geminiHistory.push({
+                    role: 'model',
+                    parts: [{ text: assistantMessage }]
+                });
+
+                return assistantMessage;
+
+            } catch (error) {
+                console.error('Error:', error);
+                throw error;
+            }
+        }
+
         async function sendMessage() {
             if (isProcessing) return;
 
@@ -570,8 +795,13 @@
                 return;
             }
 
-            if (!apiKey) {
-                alert('API 키를 먼저 설정해주세요.');
+            // 현재 API의 키가 있는지 확인
+            if (currentAPI === 'claude' && !claudeApiKey) {
+                alert('Claude API 키를 먼저 설정해주세요.');
+                apiKeyModal.classList.remove('hidden');
+                return;
+            } else if (currentAPI === 'gemini' && !geminiApiKey) {
+                alert('Gemini API 키를 먼저 설정해주세요.');
                 apiKeyModal.classList.remove('hidden');
                 return;
             }
@@ -590,14 +820,22 @@
             showLoading();
 
             try {
-                // Claude API 호출
-                const response = await callClaudeAPI(messageText);
+                let response;
+
+                // 선택된 API에 따라 호출
+                if (currentAPI === 'claude') {
+                    response = await callClaudeAPI(messageText);
+                } else if (currentAPI === 'gemini') {
+                    response = await callGeminiAPI(messageText);
+                }
 
                 // 로딩 제거
                 hideLoading();
 
                 // 어시스턴트 응답 표시
-                addMessage(response, false);
+                if (response) {
+                    addMessage(response, false);
+                }
 
             } catch (error) {
                 hideLoading();
